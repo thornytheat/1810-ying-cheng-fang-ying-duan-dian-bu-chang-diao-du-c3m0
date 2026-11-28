@@ -1,0 +1,14 @@
+screening_TITLE = '影城放映断点补场调度'
+screening_ROLE = '影城值班经理'
+screening_DOCUMENT = '放映故障处理单'
+screening_OUTCOME = '恢复播放剩余时间'
+screening_UNIT = '分钟'
+screening_ACTION = '预留备用补场窗口'
+screening_HOLD = '交值班经理处理'
+screening_BASE_CAPACITY = 170
+screening_CAPACITY_LABEL = '备用厅可用分钟'
+screening_AREA_NAMES = ('巨幕厅', '城景厅', '家庭厅')
+screening_BRIEF = '停映样本含未恢复截尾记录；备用厅容量只给还能赶上下个场次的单据。'
+screening_FIELDS = (('buffer_loss', '缓冲缺口', '1', '32'), ('projection_age', '放映机连开小时', '1', '14'), ('reboots', '重启次数', '0', '10'), ('audio_delay', '声画偏移档', '0', '19'))
+screening_ALGORITHM = 'survival'
+screening_CLASSIFICATION = False
