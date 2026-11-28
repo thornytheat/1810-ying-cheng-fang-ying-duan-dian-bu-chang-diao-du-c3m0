@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const statusLabels = {scheduled:'已排入',manual:'人工复核',waiting:'等待容量',monitor:'持续观测',held:'分区暂停'};
 const reasonLabels = {AREA_UNAVAILABLE:'分区暂停',CAPACITY_SHORTFALL:'容量不足',BELOW_ACTION_THRESHOLD:'低于处置阈值',
   CAPACITY_RESERVED:'已预留容量',OUTSIDE_READING_ENVELOPE:'读数超出适用范围',AREA_WITHOUT_HISTORY:'分区缺少历史',
-  OUTSIDE_TRAINING_SUPPORT:'超出训练支持',CALIBRATION_REVIEW:'校准样本不足'};
+  OUTSIDE_TRAINING_SUPPORT:'超出训练支持',CALIBRATION_REVIEW:'校准样本不足',AREA_INTERVAL_REVIEW:'本区区间待复核'};
 const numbers = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
 let catalog, active, selected = '', revision = 0, serial = 0, operatorKey = '', ready = false;
 
@@ -28,6 +28,7 @@ async function request(path, options) {
 const post = (path, value) => request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 const formatted = value => value == null ? '—' : numbers.format(value);
 const forecast = value => catalog.unit === '概率' ? `${formatted(value*100)}%` : formatted(value);
+const percent = value => value == null ? '—' : `${numbers.format(value*100)}%`;
 const inputs = () => ({capacity:Number($('capacity').value),unavailable:$('unavailable').value ? [$('unavailable').value] : []});
 
 function metrics() {
@@ -53,11 +54,19 @@ function table(headers, values) {
 }
 function renderModel() {
   const {evidence}=active;
-  const {validation,calibration,shift}=evidence;
+  const {validation,calibration,shift,intervals,interval_audit}=evidence;
+  const audit=interval_audit||{};
+  const intervalRows=(intervals||[]).map(item=>[item.area,forecast(item.radius),
+    item.status==='VALIDATED'?'本区选定':item.status==='LOW_SUPPORT'?'样本不足·回落全场':'无标签·待复核',item.samples]);
+  const auditRows=(audit.strata||[]).map(item=>[item.area,`${item.covered}/${item.covered+item.missed}`,
+    item.missed,item.unknown,percent(item.coverage),item.compliant?'达标':'不达标']);
   $('model-contents').replaceChildren(
     node('p',`${evidence.model.estimator} · 训练 ${evidence.model.training_count} 笔 · 校准 ${calibration.samples} 笔 · 留出 ${validation.count} 笔`),
     node('p',`历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
+    node('p',`留出区间复核 覆盖 ${audit.covered??'—'} · 漏掉 ${audit.missed??'—'} · 未知 ${audit.unknown??'—'} · 覆盖率 ${percent(audit.coverage)} · ${audit.compliant?'达标':'不达标'}`),
     table(['分区','留出','误差'],validation.strata.map(item=>[item.area,item.n,formatted(item.loss)])),
+    table(['分区','区间半宽','来源','校准样本'],intervalRows),
+    table(['分区','覆盖','漏掉','未知','覆盖率','结论'],auditRows),
     table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count])));
 }
 function renderRows() {
@@ -85,7 +94,9 @@ async function inspect(reference){
   const reasons=entry.resolution.map(code=>reasonLabels[code]||code).join(' · ');
   record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}`));
   const evidence=node('dl',undefined,'evidence-grid');
-  for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间',entry.band.map(forecast).join('–')],
+  const interval=(active.evidence.intervals||[]).find(item=>item.area===entry.area);
+  const intervalNote=interval?`（${interval.status==='VALIDATED'?'本区':interval.status==='LOW_SUPPORT'?'样本不足·全场':'待复核'}，半宽 ${forecast(interval.radius)}）`:'';
+  for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间 '+intervalNote,entry.band.map(forecast).join('–')],
     ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
     const group=node('div');group.append(node('dt',term),node('dd',measure));evidence.append(group);
   }

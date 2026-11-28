@@ -24,6 +24,45 @@ class screening_Calibration:
                     samples=self.count, status=self.status)
 
 @dataclass(frozen=True, slots=True)
+class screening_AreaInterval:
+    """恢复预测区间，按分区选定。半宽以分钟计，零点为校准后的预测值。"""
+    area: str
+    radius: float
+    samples: int
+    status: str
+    source: str
+    target: float
+
+    def band(self, forecast, classification):
+        low = max(0., forecast - self.radius)
+        high = forecast + self.radius
+        if classification:
+            high = min(1., high)
+        return low, high
+
+    def public(self):
+        return {'area': self.area, 'radius': self.radius, 'samples': self.samples,
+                'status': self.status, 'source': self.source, 'target': self.target}
+
+
+@dataclass(frozen=True, slots=True)
+class screening_IntervalAudit:
+    """留出窗按选定区间复核：已恢复计覆盖，未恢复超过上限计漏掉，其余记未知。"""
+    target: float
+    covered: int
+    missed: int
+    unknown: int
+    coverage: float | None
+    compliant: bool
+    strata: tuple[dict, ...]
+
+    def public(self):
+        return {'target': self.target, 'covered': self.covered, 'missed': self.missed,
+                'unknown': self.unknown, 'coverage': self.coverage, 'compliant': self.compliant,
+                'strata': list(self.strata)}
+
+
+@dataclass(frozen=True, slots=True)
 class screening_Validation:
     metric: str
     model: float | None

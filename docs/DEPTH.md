@@ -27,9 +27,14 @@
 | TRAP-44 | 分布外警戒转人工 | 显式边界验证与可定位回执 | `src/screeninterval/playback_features/service.py` | `tests/test_playback_features.py::test_ood_can_veto_a_high_point_forecast` |
 | TRAP-53 | 逐笔与批量推断一致 | 显式边界验证与可定位回执 | `src/screeninterval/recovery_curve/service.py` | `tests/test_recovery_curve.py::test_batch_and_singleton_agree` |
 | TRAP-54 | 上游变化更新预览指纹 | 显式边界验证与可定位回执 | `src/screeninterval/projection_reports/service.py` | `tests/test_projection_reports.py::test_changed_input_rejects_old_preview` |
+| TRAP-55 | 分区样本少时区间不稳又不得照搬全场 | 本区八成位半宽，样本不足回落全场并待复核 | `src/screeninterval/cinema_replay/calibration.py` | `tests/test_cinema_replay.py::test_area_interval_narrower_than_global_when_area_tight` |
+| TRAP-56 | 本区惯有长停映需纳入区间 | 截尾下界抬升本区半宽 | `src/screeninterval/cinema_replay/calibration.py` | `tests/test_cinema_replay.py::test_area_interval_widens_for_habitual_long_stoppage` |
+| TRAP-57 | 未恢复单的留出复核 | 超过区间上限计漏掉，其余记未知 | `src/screeninterval/cinema_replay/service.py` | `tests/test_cinema_replay.py::test_holdout_censored_beyond_upper_is_missed` |
 
 ## 对账与不变量规则
 
 - 备用厅可用分钟 = 已预留量 + 剩余量。
 - 预览绑定输入数据、建模结果和容量参数。签发凭当前版本比较并返回可回放快照。
 - 原始交付数量等于接收笔数和隔离笔数之和。
+- 分区区间覆盖 = 覆盖 ÷（覆盖 + 漏掉）；未恢复且未越上限的单不计入分母。
+- 校准只用校准截止前入账的修订，截止后修订不得参与。

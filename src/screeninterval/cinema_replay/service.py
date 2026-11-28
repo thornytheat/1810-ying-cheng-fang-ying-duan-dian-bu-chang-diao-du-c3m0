@@ -1,7 +1,7 @@
 from collections import defaultdict
 from statistics import mean, median
 from .calibration import screening_calibrate, screening_residual_radius
-from .contracts import screening_Validation
+from .contracts import screening_Validation, screening_IntervalAudit
 
 
 def screening_benchmark(labels, classification):
@@ -47,6 +47,47 @@ def screening_evaluate(pairs, mapping, baseline, classification):
                       len(rows), sum(y == 1 for _, y, _ in rows) if classification else 0,
                       sum(screening_overlap for _, _, screening_overlap in rows),
                       screening_average_precision([(e,y) for e,y,_ in rows]) if classification else None, screening_strata)
+
+
+def screening_audit_intervals(pairs, mapping, intervals, classification, target=.80):
+    """留出窗复核选定区间：已恢复在区间内计覆盖，在区间外计漏掉；
+    未恢复（截尾）若停留已超过区间上限计漏掉，其余记未知。合规线为覆盖率达 target。"""
+    by_area = {interval.area: interval for interval in intervals}
+    global_radius = mapping.radius
+    covered = missed = unknown = 0
+    buckets = defaultdict(lambda: {'n': 0, 'covered': 0, 'missed': 0, 'unknown': 0, 'radius': 0.})
+    for raw, row in pairs:
+        if row.target is None:
+            continue
+        interval = by_area.get(row.area)
+        radius = interval.radius if interval is not None else global_radius
+        low, high = (interval.band(mapping.apply(raw), classification) if interval is not None
+                     else (max(0., mapping.apply(raw)-radius), mapping.apply(raw)+radius))
+        record = buckets[row.area]
+        record['n'] += 1
+        record['radius'] = radius
+        if row.censored:
+            if row.target > high + 1e-12:
+                missed += 1
+                record['missed'] += 1
+            else:
+                unknown += 1
+                record['unknown'] += 1
+        elif low - 1e-12 <= row.target <= high + 1e-12:
+            covered += 1
+            record['covered'] += 1
+        else:
+            missed += 1
+            record['missed'] += 1
+    settled = covered + missed
+    coverage = covered / settled if settled else None
+    strata = tuple({'area': area, 'n': record['n'], 'radius': round(record['radius'], 6),
+                    'covered': record['covered'], 'missed': record['missed'], 'unknown': record['unknown'],
+                    'coverage': record['covered'] / (record['covered'] + record['missed']) if record['covered'] + record['missed'] else None,
+                    'compliant': record['covered'] + record['missed'] > 0 and record['covered'] / (record['covered'] + record['missed']) >= target}
+                   for area, record in sorted(buckets.items()))
+    return screening_IntervalAudit(target, covered, missed, unknown, coverage,
+                                   bool(coverage is not None and coverage >= target), strata)
 
 
 def screening_audit_residuals(pairs,calibration):
